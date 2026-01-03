@@ -1,7 +1,18 @@
 const TelegramBot = require('node-telegram-bot-api');
+const Groq = require('groq-sdk');
+const Tesseract = require('tesseract.js');
+const math = require('mathjs');
+const fs = require('fs');
+const path = require('path');
 
 // Bot Token from @BotFather
 const token = '8557217217:AAHwgY6QgFyuCF4Nz1ylIqz0-_JOUmxZmoU';
+
+// Groq API setup (Super fast & free!)
+// Groq API setup (Super fast & free!)
+// const groq = new Groq({
+//     apiKey: process.env.GROQ_API_KEY // Set your Groq API key in environment variable
+// });
 
 // Bot configuration with better timeout handling
 const bot = new TelegramBot(token, { 
@@ -23,6 +34,55 @@ const bot = new TelegramBot(token, {
 
 // User state tracking
 const userState = {};
+
+// Analytics file path
+const STATS_FILE = path.join(__dirname, 'bot-stats.json');
+
+// Load or initialize analytics
+let botStats = {
+    totalUsers: new Set(),
+    commandsUsed: {
+        ask: 0,
+        diagram: 0,
+        solve: 0,
+        explain: 0,
+        photoUploads: 0,
+        start: 0
+    },
+    startTime: new Date(),
+    firstStartTime: new Date()
+};
+
+// Load existing stats
+try {
+    if (fs.existsSync(STATS_FILE)) {
+        const savedData = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+        botStats.totalUsers = new Set(savedData.totalUsers || []);
+        botStats.commandsUsed = savedData.commandsUsed || botStats.commandsUsed;
+        botStats.firstStartTime = new Date(savedData.firstStartTime || new Date());
+        console.log('📊 Stats loaded:', botStats.totalUsers.size, 'users');
+    }
+} catch (error) {
+    console.log('📊 Starting fresh stats');
+}
+
+// Save stats function
+function saveStats() {
+    try {
+        const dataToSave = {
+            totalUsers: Array.from(botStats.totalUsers),
+            commandsUsed: botStats.commandsUsed,
+            firstStartTime: botStats.firstStartTime,
+            lastSaved: new Date()
+        };
+        fs.writeFileSync(STATS_FILE, JSON.stringify(dataToSave, null, 2));
+    } catch (error) {
+        console.error('Error saving stats:', error);
+    }
+}
+
+// Auto-save every 5 minutes
+setInterval(saveStats, 5 * 60 * 1000);
 
 // ============================================
 // STUDENT DATABASE - AUTHENTICATION
@@ -815,6 +875,8 @@ function showHindiMainMenu(chatId) {
                 [{ text: '🎯 परिणाम', callback_data: 'h_results' }],
                 [{ text: '🏢 नोडल सेंटर', callback_data: 'h_centers' }],
                 [{ text: '📖 अध्ययन सामग्री', callback_data: 'h_study' }],
+                [{ text: '📝 प्रैक्टिस टेस्ट', callback_data: 'h_practice' }],
+                [{ text: '🤖 AI Doubt Solver', callback_data: 'h_ai_doubt' }],
                 [{ text: '❓ FAQ', callback_data: 'h_faq' }],
                 [{ text: '📞 संपर्क करें', callback_data: 'h_contact' }],
                 [{ text: '🌐 भाषा बदलें', callback_data: 'change_lang' }]
@@ -849,6 +911,8 @@ Please select an option:`;
                 [{ text: '🎯 Results', callback_data: 'e_results' }],
                 [{ text: '🏢 Nodal Centers', callback_data: 'e_centers' }],
                 [{ text: '📖 Study Material', callback_data: 'e_study' }],
+                [{ text: '📝 Practice Tests', callback_data: 'e_practice' }],
+                [{ text: '🤖 AI Doubt Solver', callback_data: 'e_ai_doubt' }],
                 [{ text: '❓ FAQ', callback_data: 'e_faq' }],
                 [{ text: '📞 Contact Us', callback_data: 'e_contact' }],
                 [{ text: '🌐 Change Language', callback_data: 'change_lang' }]
@@ -1193,7 +1257,43 @@ function showHindiStudentServices(chatId) {
 bot.onText(/\/start/, (msg) => {
     const chatId = msg.chat.id;
     const userName = msg.from.first_name || 'User';
+    
+    // Track user
+    botStats.totalUsers.add(chatId);
+    botStats.commandsUsed.start++;
+    
     sendWelcomeMessage(chatId, userName);
+});
+
+bot.onText(/\/stats/, (msg) => {
+    const chatId = msg.chat.id;
+    
+    // Current session uptime
+    const uptime = Math.floor((new Date() - botStats.startTime) / 1000 / 60); // minutes
+    const hours = Math.floor(uptime / 60);
+    const minutes = uptime % 60;
+    
+    // Total time since first start
+    const totalDays = Math.floor((new Date() - botStats.firstStartTime) / 1000 / 60 / 60 / 24);
+    
+    const totalCommands = Object.values(botStats.commandsUsed).reduce((a, b) => a + b, 0);
+    
+    const statsMsg = `📊 *Bot Statistics*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `👥 *Total Users:* ${botStats.totalUsers.size}\n` +
+        `📊 *Total Commands:* ${totalCommands}\n\n` +
+        `📈 *Commands Used:*\n` +
+        `• /start: ${botStats.commandsUsed.start}\n` +
+        `• /ask: ${botStats.commandsUsed.ask}\n` +
+        `• /diagram: ${botStats.commandsUsed.diagram}\n` +
+        `• /solve: ${botStats.commandsUsed.solve}\n` +
+        `• /explain: ${botStats.commandsUsed.explain}\n` +
+        `• 📷 Photos: ${botStats.commandsUsed.photoUploads}\n\n` +
+        `⏱️ *Current Session:* ${hours}h ${minutes}m\n` +
+        `📅 *Running Since:* ${totalDays} days\n` +
+        `🕐 *First Started:* ${new Date(botStats.firstStartTime).toLocaleDateString('en-IN')}\n\n` +
+        `✅ *Status:* Running smoothly!`;
+    
+    bot.sendMessage(chatId, statsMsg, { parse_mode: 'Markdown' });
 });
 
 bot.onText(/\/info/, (msg) => {
@@ -1313,15 +1413,208 @@ bot.onText(/\/contact/, (msg) => {
 });
 
 // Handle text messages
-bot.on('message', (msg) => {
-    if (msg.text && msg.text.startsWith('/')) {
-        return;
-    }
-    
+bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     const text = msg.text ? msg.text.trim() : '';
     const textLower = text.toLowerCase();
     const userName = msg.from.first_name || 'User';
+    
+    // AI Doubt Solver - Handle /ask command
+    if (text && text.startsWith('/ask ')) {
+        const question = text.replace('/ask ', '').trim();
+        
+        // Track usage
+        botStats.totalUsers.add(chatId);
+        botStats.commandsUsed.ask++;
+        
+        if (!question) {
+            bot.sendMessage(chatId, '❓ Please ask a question!\n\n📝 Example: /ask Pythagoras theorem kya hai?');
+            return;
+        }
+        
+        try {
+            // Send "typing..." action
+            bot.sendChatAction(chatId, 'typing');
+            
+            // Call Groq API (Super fast!)
+            const chatCompletion = await groq.chat.completions.create({
+                messages: [
+                    {
+                        role: 'system',
+                        content: 'You are a helpful tutor for Class 9-12 students in India studying with UP State Open School Board. Answer in Hindi (देवनागरी script) with some English technical terms where needed. Keep answers concise (2-3 paragraphs), educational, and encouraging. Use emojis occasionally. Focus on explaining concepts clearly in simple Hindi. Always use Hindi देवनागरी font for maximum Hindi content.'
+                    },
+                    {
+                        role: 'user',
+                        content: question
+                    }
+                ],
+                model: 'llama-3.3-70b-versatile', // Fast & accurate
+                temperature: 0.7,
+                max_tokens: 600,
+                top_p: 0.9
+            });
+            
+            const answer = chatCompletion.choices[0]?.message?.content?.trim() || 'Sorry, kuch problem hai.';
+            
+            // Send answer (split if too long for Telegram)
+            if (answer.length > 4000) {
+                const chunks = answer.match(/[\s\S]{1,3900}/g) || [answer];
+                for (let i = 0; i < chunks.length; i++) {
+                    await bot.sendMessage(chatId, chunks[i], { parse_mode: 'Markdown' });
+                }
+                bot.sendMessage(chatId, '\n💡 _More questions? Use /ask <your question>_');
+            } else {
+                bot.sendMessage(chatId, `🤖 *AI Tutor Answer:*\n\n${answer}\n\n💡 _More questions? Use /ask <your question>_`, { 
+                    parse_mode: 'Markdown' 
+                });
+            }
+            
+        } catch (error) {
+            console.error('AI Error:', error.message);
+            bot.sendMessage(chatId, '❌ Sorry, AI tutor busy hai. Please try again!\n\n💡 Tip: Simple questions poocho.');
+        }
+        return;
+    }
+    
+    // Handle /diagram command
+    if (text && text.startsWith('/diagram ')) {
+        const description = text.replace('/diagram ', '').trim();
+        
+        // Track usage
+        botStats.totalUsers.add(chatId);
+        botStats.commandsUsed.diagram++;
+        
+        if (!description) {
+            bot.sendMessage(chatId, '❓ Diagram ka description batao!\n\n📝 Example: /diagram circle with radius labeled');
+            return;
+        }
+        
+        try {
+            bot.sendChatAction(chatId, 'upload_photo');
+            bot.sendMessage(chatId, '🎨 Generating diagram...\n⏳ Please wait...');
+            
+            // Generate image URL using Pollinations AI
+            const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(description + ' educational diagram, clear, simple, labeled')}?width=800&height=600&nologo=true&enhance=true`;
+            
+            // Send image
+            await bot.sendPhoto(chatId, imageUrl, {
+                caption: `🎨 *${description}*\n\n✅ Diagram generated!\n💡 _Use /ask for explanation_`,
+                parse_mode: 'Markdown'
+            });
+            
+        } catch (error) {
+            console.error('Diagram Error:', error.message);
+            bot.sendMessage(chatId, '❌ Diagram generate nahi hua. Try simpler description!');
+        }
+        return;
+    }
+    
+    // Handle /solve command
+    if (text && text.startsWith('/solve ')) {
+        const problem = text.replace('/solve ', '').trim();
+        
+        // Track usage
+        botStats.totalUsers.add(chatId);
+        botStats.commandsUsed.solve++;
+        
+        if (!problem) {
+            bot.sendMessage(chatId, '❓ Math problem batao!\n\n📝 Example: /solve 2x + 5 = 15');
+            return;
+        }
+        
+        try {
+            bot.sendChatAction(chatId, 'typing');
+            
+            let solution;
+            let steps = '';
+            
+            try {
+                // Direct evaluation for simple math
+                solution = math.evaluate(problem);
+                steps = `✅ Answer: ${solution}`;
+            } catch {
+                // Complex problem - use AI
+                const completion = await groq.chat.completions.create({
+                    messages: [
+                        {
+                            role: "system",
+                            content: "You are a math tutor. Solve the problem step-by-step in Hindi-English mix. Show all steps clearly. Use simple language for Class 9-12 students."
+                        },
+                        {
+                            role: "user",
+                            content: `Solve this step by step: ${problem}`
+                        }
+                    ],
+                    model: "llama-3.3-70b-versatile",
+                    temperature: 0.3,
+                    max_tokens: 800,
+                });
+                
+                steps = completion.choices[0].message.content;
+            }
+            
+            bot.sendMessage(chatId, 
+                `📊 *Math Problem:*\n${problem}\n\n${steps}\n\n💡 _Use /ask for more help_`,
+                { parse_mode: 'Markdown' }
+            );
+            
+        } catch (error) {
+            console.error('Math Error:', error.message);
+            bot.sendMessage(chatId, '❌ Problem solve nahi hua. Check formula aur try again!');
+        }
+        return;
+    }
+    
+    // Handle /explain command
+    if (text && text.startsWith('/explain ')) {
+        const concept = text.replace('/explain ', '').trim();
+        
+        // Track usage
+        botStats.totalUsers.add(chatId);
+        botStats.commandsUsed.explain++;
+        
+        if (!concept) {
+            bot.sendMessage(chatId, '❓ Concept batao!\n\n📝 Example: /explain Pythagoras theorem');
+            return;
+        }
+        
+        try {
+            bot.sendChatAction(chatId, 'typing');
+            
+            const completion = await groq.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: "You are an expert teacher. Explain concepts in detail for Class 9-12 students. Use Hindi-English mix. Include examples, analogies, and real-world applications. Make it easy to understand."
+                    },
+                    {
+                        role: "user",
+                        content: `Explain in detail: ${concept}`
+                    }
+                ],
+                model: "llama-3.3-70b-versatile",
+                temperature: 0.7,
+                max_tokens: 1000,
+            });
+            
+            const explanation = completion.choices[0].message.content;
+            
+            bot.sendMessage(chatId, 
+                `📚 *Concept Explanation:*\n\n${explanation}\n\n💡 _Want diagram? Use /diagram ${concept}_`,
+                { parse_mode: 'Markdown' }
+            );
+            
+        } catch (error) {
+            console.error('Explain Error:', error.message);
+            bot.sendMessage(chatId, '❌ Explanation nahi mil saka. Try again!');
+        }
+        return;
+    }
+    
+    // Skip other commands (but handle new AI commands below)
+    if (text && text.startsWith('/') && !text.startsWith('/diagram') && !text.startsWith('/solve') && !text.startsWith('/explain')) {
+        return;
+    }
     
     const greetings = ['hi', 'hello', 'hey', 'start', 'namaste', 'namaskar', 'हाय', 'हेलो', 'नमस्ते', 'नमस्कार'];
     
@@ -1416,6 +1709,351 @@ bot.on('message', (msg) => {
 });
 
 // ============================================
+// IMAGE UPLOAD → QUESTION ANSWER (OCR)
+// ============================================
+
+bot.on('photo', async (msg) => {
+    const chatId = msg.chat.id;
+    
+    // Track usage
+    botStats.totalUsers.add(chatId);
+    botStats.commandsUsed.photoUploads++;
+    
+    try {
+        bot.sendMessage(chatId, '📷 Image received!\n🔍 Reading text...\n⏳ Please wait...');
+        bot.sendChatAction(chatId, 'typing');
+        
+        // Get largest photo
+        const photo = msg.photo[msg.photo.length - 1];
+        const fileId = photo.file_id;
+        
+        // Download image
+        const fileLink = await bot.getFileLink(fileId);
+        
+        // OCR - Extract text from image
+        const { data: { text } } = await Tesseract.recognize(fileLink, 'eng+hin', {
+            logger: m => console.log(m)
+        });
+        
+        console.log('Extracted text:', text);
+        
+        if (!text || text.trim().length < 5) {
+            bot.sendMessage(chatId, '❌ Text clearly nahi dikha.\n\n💡 Tips:\n• Clear photo upload karein\n• Good lighting ho\n• Text visible ho');
+            return;
+        }
+        
+        // Send extracted text
+        bot.sendMessage(chatId, `📝 *Extracted Text:*\n\n${text}\n\n🤖 Solving...`);
+        
+        // Now solve/explain using AI
+        const completion = await groq.chat.completions.create({
+            messages: [
+                {
+                    role: "system",
+                    content: "You are a helpful tutor. The student uploaded an image with this text/question. Answer it clearly in Hindi-English mix for Class 9-12 students."
+                },
+                {
+                    role: "user",
+                    content: `Question from image: ${text}`
+                }
+            ],
+            model: "llama-3.3-70b-versatile",
+            temperature: 0.7,
+            max_tokens: 800,
+        });
+        
+        const answer = completion.choices[0].message.content;
+        
+        bot.sendMessage(chatId, 
+            `🤖 *Answer:*\n\n${answer}\n\n💡 _Not clear? Use /ask to rephrase question_`,
+            { parse_mode: 'Markdown' }
+        );
+        
+    } catch (error) {
+        console.error('OCR Error:', error.message);
+        bot.sendMessage(chatId, '❌ Image process nahi hua.\n\n💡 Try:\n• Better quality photo\n• Type question using /ask command');
+    }
+});
+
+// ============================================
+// PRACTICE TEST SYSTEM
+// ============================================
+
+// Load questions
+let mathQuestions = {};
+try {
+    const questionsPath = path.join(__dirname, 'Questions', 'math-questions.json');
+    mathQuestions = JSON.parse(fs.readFileSync(questionsPath, 'utf8'));
+} catch (error) {
+    console.log('❌ Math questions not loaded');
+}
+
+// Practice test state
+const practiceState = {};
+
+function showPracticeSubjects(chatId, lang) {
+    const msg = lang === 'hindi' ? 
+        `📝 *प्रैक्टिस टेस्ट*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `📚 विषय चुनें:\n\n` +
+        `✅ Math - Questions Available\n` +
+        `⏳ Science - Coming Soon\n` +
+        `⏳ Social - Coming Soon` :
+        `📝 *Practice Tests*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `📚 Select Subject:\n\n` +
+        `✅ Math - Questions Available\n` +
+        `⏳ Science - Coming Soon\n` +
+        `⏳ Social - Coming Soon`;
+    
+    bot.sendMessage(chatId, msg, {
+        parse_mode: 'Markdown',
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: '📐 Math', callback_data: 'practice_math' }],
+                [{ text: '🔬 Science (Soon)', callback_data: 'practice_soon' }],
+                [{ text: '🌍 Social Science (Soon)', callback_data: 'practice_soon' }],
+                [{ text: lang === 'hindi' ? '⬅️ मुख्य मेन्यू' : '⬅️ Main Menu', 
+                  callback_data: lang === 'hindi' ? 'back_main_h' : 'back_main_e' }]
+            ]
+        }
+    });
+}
+
+function showMathChapters(chatId, lang) {
+    if (!mathQuestions.chapters) {
+        bot.sendMessage(chatId, 'Questions not available');
+        return;
+    }
+    
+    const msg = lang === 'hindi' ?
+        `📐 *Math Practice*\n━━━━━━━━━━━━━━━━━━━━\n\nअध्याय चुनें:` :
+        `📐 *Math Practice*\n━━━━━━━━━━━━━━━━━━━━\n\nSelect Chapter:`;
+    
+    const keyboard = mathQuestions.chapters.map(ch => [{
+        text: lang === 'hindi' ? ch.hindi : ch.name,
+        callback_data: `prac_ch_${ch.id}`
+    }]);
+    
+    keyboard.push([{ 
+        text: lang === 'hindi' ? '⬅️ वापस' : '⬅️ Back', 
+        callback_data: lang === 'hindi' ? 'h_practice' : 'e_practice'
+    }]);
+    
+    bot.sendMessage(chatId, msg, {
+        parse_mode: 'Markdown',
+        reply_markup: { inline_keyboard: keyboard }
+    });
+}
+
+function startPracticeTest(chatId, chapterId, lang) {
+    const chapter = mathQuestions.chapters.find(ch => ch.id == chapterId);
+    
+    if (!chapter || !chapter.questions || chapter.questions.length === 0) {
+        bot.sendMessage(chatId, 'No questions available');
+        return;
+    }
+    
+    // Initialize test state
+    practiceState[chatId] = {
+        chapterId: chapterId,
+        currentQuestion: 0,
+        score: 0,
+        answers: [],
+        startTime: new Date(),
+        lang: lang
+    };
+    
+    const msg = lang === 'hindi' ?
+        `📝 *${chapter.hindi}*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `✅ Total Questions: ${chapter.questions.length}\n` +
+        `⏱️ No time limit\n` +
+        `📊 Instant results\n\n` +
+        `Ready to start?` :
+        `📝 *${chapter.name}*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `✅ Total Questions: ${chapter.questions.length}\n` +
+        `⏱️ No time limit\n` +
+        `📊 Instant results\n\n` +
+        `Ready to start?`;
+    
+    bot.sendMessage(chatId, msg, {
+        parse_mode: 'Markdown',
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: lang === 'hindi' ? '✅ शुरू करें' : '✅ Start Test', 
+                   callback_data: `start_test_${chapterId}` }],
+                [{ text: lang === 'hindi' ? '⬅️ वापस' : '⬅️ Back', 
+                   callback_data: 'practice_math' }]
+            ]
+        }
+    });
+}
+
+function showQuestion(chatId) {
+    const state = practiceState[chatId];
+    if (!state) return;
+    
+    const chapter = mathQuestions.chapters.find(ch => ch.id == state.chapterId);
+    const question = chapter.questions[state.currentQuestion];
+    
+    const qText = state.lang === 'hindi' ? question.questionHindi : question.question;
+    const qNum = state.currentQuestion + 1;
+    const total = chapter.questions.length;
+    
+    const msg = `📝 *Question ${qNum}/${total}*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `${qText}\n\n` +
+        `Select your answer:`;
+    
+    const keyboard = question.options.map((opt, idx) => [{
+        text: `${String.fromCharCode(65 + idx)}) ${opt}`,
+        callback_data: `ans_${state.chapterId}_${question.id}_${idx}`
+    }]);
+    
+    bot.sendMessage(chatId, msg, {
+        parse_mode: 'Markdown',
+        reply_markup: { inline_keyboard: keyboard }
+    });
+}
+
+function checkAnswer(chatId, chapterId, questionId, answerIdx) {
+    const state = practiceState[chatId];
+    if (!state) return;
+    
+    const chapter = mathQuestions.chapters.find(ch => ch.id == chapterId);
+    const question = chapter.questions.find(q => q.id == questionId);
+    
+    const isCorrect = question.correct === answerIdx;
+    
+    if (isCorrect) {
+        state.score++;
+    }
+    
+    state.answers.push({
+        questionId: questionId,
+        selected: answerIdx,
+        correct: question.correct,
+        isCorrect: isCorrect
+    });
+    
+    const explanation = state.lang === 'hindi' ? question.explanationHindi : question.explanation;
+    
+    const msg = isCorrect ?
+        `✅ *सही जवाब!*\n\n📖 Explanation:\n${explanation}` :
+        `❌ *गलत जवाब!*\n\n✅ Correct: ${question.options[question.correct]}\n\n📖 Explanation:\n${explanation}`;
+    
+    bot.sendMessage(chatId, msg, { parse_mode: 'Markdown' });
+    
+    // Next question or results
+    state.currentQuestion++;
+    
+    if (state.currentQuestion < chapter.questions.length) {
+        setTimeout(() => showQuestion(chatId), 2000);
+    } else {
+        setTimeout(() => showTestResults(chatId), 2000);
+    }
+}
+
+function showTestResults(chatId) {
+    const state = practiceState[chatId];
+    if (!state) return;
+    
+    const chapter = mathQuestions.chapters.find(ch => ch.id == state.chapterId);
+    const total = chapter.questions.length;
+    const percentage = Math.round((state.score / total) * 100);
+    
+    let grade = '';
+    if (percentage >= 90) grade = '🏆 Excellent!';
+    else if (percentage >= 75) grade = '🌟 Very Good!';
+    else if (percentage >= 60) grade = '👍 Good!';
+    else if (percentage >= 40) grade = '📚 Need Practice';
+    else grade = '💪 Keep Trying!';
+    
+    const msg = `🎯 *Test Completed!*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `📊 *Results:*\n` +
+        `✅ Correct: ${state.score}/${total}\n` +
+        `📈 Score: ${percentage}%\n` +
+        `${grade}\n\n` +
+        `⏱️ Time: ${Math.round((new Date() - state.startTime) / 1000 / 60)} minutes`;
+    
+    bot.sendMessage(chatId, msg, {
+        parse_mode: 'Markdown',
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: '🔄 Retry Test', callback_data: `prac_ch_${state.chapterId}` }],
+                [{ text: '📐 Other Chapters', callback_data: 'practice_math' }],
+                [{ text: state.lang === 'hindi' ? '⬅️ मुख्य मेन्यू' : '⬅️ Main Menu', 
+                  callback_data: state.lang === 'hindi' ? 'back_main_h' : 'back_main_e' }]
+            ]
+        }
+    });
+    
+    // Track stats
+    botStats.commandsUsed.practiceTests = (botStats.commandsUsed.practiceTests || 0) + 1;
+    saveStats();
+    
+    // Clear state
+    delete practiceState[chatId];
+}
+
+// ============================================
+// AI DOUBT SOLVER HELP SCREENS
+// ============================================
+
+function showHindiAIDoubt(chatId) {
+    const message = `🤖 *AI Doubt Solver*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `📚 *अपने सवाल पूछें - 5 तरीके!*\n\n` +
+        `1️⃣ *Text Question:*\n` +
+        `   /ask Photosynthesis kya hai?\n\n` +
+        `2️⃣ *Diagram Generate:*\n` +
+        `   /diagram circle diagram with radius\n\n` +
+        `3️⃣ *Math Problem Solve:*\n` +
+        `   /solve 2x + 5 = 15\n\n` +
+        `4️⃣ *Detailed Explanation:*\n` +
+        `   /explain Pythagoras theorem\n\n` +
+        `5️⃣ *Photo Upload:*\n` +
+        `   📷 Simply send photo of question!\n\n` +
+        `⚡ *All subjects: Math, Science, Social Science*\n` +
+        `✅ Hindi + English support\n` +
+        `🎯 Class 9-12 ready\n\n` +
+        `_Try now - ask your first question!_`;
+    
+    bot.sendMessage(chatId, message, {
+        parse_mode: 'Markdown',
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: '⬅️ मुख्य मेन्यू', callback_data: 'back_main_h' }]
+            ]
+        }
+    });
+}
+
+function showEnglishAIDoubt(chatId) {
+    const message = `🤖 *AI Doubt Solver*\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+        `📚 *Ask Questions - 5 Ways!*\n\n` +
+        `1️⃣ *Text Question:*\n` +
+        `   /ask What is photosynthesis?\n\n` +
+        `2️⃣ *Generate Diagram:*\n` +
+        `   /diagram circle with radius labeled\n\n` +
+        `3️⃣ *Math Problem Solve:*\n` +
+        `   /solve 2x + 5 = 15\n\n` +
+        `4️⃣ *Detailed Explanation:*\n` +
+        `   /explain Pythagoras theorem\n\n` +
+        `5️⃣ *Upload Photo:*\n` +
+        `   📷 Simply send photo of question!\n\n` +
+        `⚡ *All subjects: Math, Science, Social*\n` +
+        `✅ Hindi + English support\n` +
+        `🎯 Designed for Class 9-12\n\n` +
+        `_Try now - ask your first question!_`;
+    
+    bot.sendMessage(chatId, message, {
+        parse_mode: 'Markdown',
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: '⬅️ Main Menu', callback_data: 'back_main_e' }]
+            ]
+        }
+    });
+}
+
+// ============================================
 // CALLBACK QUERY HANDLERS
 // ============================================
 
@@ -1478,6 +2116,12 @@ bot.on('callback_query', (callbackQuery) => {
             }
         });
     }
+    else if (data === 'h_ai_doubt') {
+        showHindiAIDoubt(chatId);
+    }
+    else if (data === 'h_practice') {
+        showPracticeSubjects(chatId, 'hindi');
+    }
     
     // English Main Menu  
     else if (data === 'e_about') {
@@ -1517,6 +2161,37 @@ bot.on('callback_query', (callbackQuery) => {
                 ]
             }
         });
+    }
+    else if (data === 'e_ai_doubt') {
+        showEnglishAIDoubt(chatId);
+    }
+    else if (data === 'e_practice') {
+        showPracticeSubjects(chatId, 'english');
+    }
+    
+    // Practice Test Handlers
+    else if (data === 'practice_math') {
+        const lang = userState[chatId]?.language || 'hindi';
+        showMathChapters(chatId, lang);
+    }
+    else if (data === 'practice_soon') {
+        bot.sendMessage(chatId, '⏳ Coming soon! More subjects will be added.');
+    }
+    else if (data.startsWith('prac_ch_')) {
+        const chapterId = data.replace('prac_ch_', '');
+        const lang = userState[chatId]?.language || 'hindi';
+        startPracticeTest(chatId, chapterId, lang);
+    }
+    else if (data.startsWith('start_test_')) {
+        const chapterId = data.replace('start_test_', '');
+        showQuestion(chatId);
+    }
+    else if (data.startsWith('ans_')) {
+        const parts = data.split('_');
+        const chapterId = parts[1];
+        const questionId = parts[2];
+        const answerIdx = parseInt(parts[3]);
+        checkAnswer(chatId, chapterId, questionId, answerIdx);
     }
     
     // Back buttons
@@ -3542,6 +4217,16 @@ process.on('unhandledRejection', (reason, promise) => {
 
 process.on('SIGINT', () => {
     console.log('\n👋 Bot band ho raha hai...');
+    console.log('💾 Saving stats...');
+    saveStats();
+    bot.stopPolling();
+    process.exit(0);
+});
+
+// Also save on SIGTERM (kill command)
+process.on('SIGTERM', () => {
+    console.log('\n👋 Bot stopping...');
+    saveStats();
     bot.stopPolling();
     process.exit(0);
 });

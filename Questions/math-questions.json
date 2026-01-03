@@ -1,0 +1,63 @@
+{
+  "chapters": [
+    {
+      "id": 1,
+      "name": "Number Systems",
+      "hindi": "संख्या पद्धति",
+      "questions": [
+        {
+          "id": 1,
+          "question": "Find the value of √2 up to 3 decimal places.",
+          "questionHindi": "√2 का मान 3 दशमलव स्थान तक ज्ञात करें।",
+          "options": ["1.414", "1.732", "1.618", "1.500"],
+          "correct": 0,
+          "explanation": "√2 = 1.414 (approximately). This is an irrational number.",
+          "explanationHindi": "√2 = 1.414 (लगभग)। यह एक अपरिमेय संख्या है।"
+        },
+        {
+          "id": 2,
+          "question": "Which of the following is a rational number?",
+          "questionHindi": "निम्नलिखित में से कौन सी परिमेय संख्या है?",
+          "options": ["√3", "π", "0.333...", "√5"],
+          "correct": 2,
+          "explanation": "0.333... = 1/3, which can be expressed as p/q, so it's rational.",
+          "explanationHindi": "0.333... = 1/3, जिसे p/q के रूप में व्यक्त किया जा सकता है, इसलिए यह परिमेय है।"
+        },
+        {
+          "id": 3,
+          "question": "Express 0.6666... as a fraction.",
+          "questionHindi": "0.6666... को भिन्न के रूप में व्यक्त करें।",
+          "options": ["2/3", "1/2", "3/4", "5/6"],
+          "correct": 0,
+          "explanation": "Let x = 0.666... Then 10x = 6.666... So 10x - x = 6, giving 9x = 6, thus x = 2/3",
+          "explanationHindi": "माना x = 0.666... तो 10x = 6.666... अतः 10x - x = 6, जिससे 9x = 6, इस प्रकार x = 2/3"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Polynomials",
+      "hindi": "बहुपद",
+      "questions": [
+        {
+          "id": 1,
+          "question": "Find the zeros of polynomial x² - 5x + 6",
+          "questionHindi": "बहुपद x² - 5x + 6 के शून्यक ज्ञात करें",
+          "options": ["2, 3", "1, 6", "-2, -3", "2, -3"],
+          "correct": 0,
+          "explanation": "x² - 5x + 6 = (x-2)(x-3), so zeros are x = 2 and x = 3",
+          "explanationHindi": "x² - 5x + 6 = (x-2)(x-3), अतः शून्यक x = 2 और x = 3 हैं"
+        },
+        {
+          "id": 2,
+          "question": "Degree of polynomial 5x³ + 3x² - 2x + 7 is:",
+          "questionHindi": "बहुपद 5x³ + 3x² - 2x + 7 की घात है:",
+          "options": ["1", "2", "3", "4"],
+          "correct": 2,
+          "explanation": "The highest power of x is 3, so degree is 3.",
+          "explanationHindi": "x की उच्चतम घात 3 है, इसलिए घात 3 है।"
+        }
+      ]
+    }
+  ]
+}
